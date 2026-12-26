@@ -3,3 +3,10 @@
 .vscode/c_cpp_properties.json
 .vscode/launch.json
 .vscode/ipch
+
+# documentation build output
+docs/_build/
+docs/_doxygen/
+
+# pixi
+.pixi/

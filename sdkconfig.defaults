@@ -1,0 +1,22 @@
+# ESP-IDF SDK configuration overrides for the AI-Thinker ESP32-CAM.
+# Merged on top of the chip defaults when sdkconfig.esp32cam is generated.
+
+# --- 4 MB flash module ---
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_ESPTOOLPY_FLASHSIZE="4MB"
+
+# --- custom partition table: 3 MB app (partitions.csv) ---
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# --- PSRAM: mandatory, the camera frame buffers live there ---
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_SPIRAM_USE_MALLOC=y
+
+# --- headroom for camera + SD + web work in the main task ---
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+
+# --- HTTP server limits ---
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024
+CONFIG_HTTPD_MAX_URI_LEN=512

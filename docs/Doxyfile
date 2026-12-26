@@ -1,0 +1,28 @@
+# Doxygen configuration for camera_lego_photo.
+# Extracts the API comments from src/ into XML, consumed by Sphinx/breathe.
+# Run from the project root:  pixi run doxygen   (=> docs/_doxygen/xml)
+
+PROJECT_NAME           = "camera_lego_photo"
+PROJECT_BRIEF          = "ESP32-CAM photo camera firmware"
+OUTPUT_DIRECTORY       = docs/_doxygen
+
+INPUT                  = src
+RECURSIVE              = YES
+FILE_PATTERNS          = *.c *.h
+
+# Only the XML is needed; Sphinx renders the pages.
+GENERATE_HTML          = NO
+GENERATE_LATEX         = NO
+GENERATE_XML           = YES
+XML_OUTPUT             = xml
+
+OPTIMIZE_OUTPUT_FOR_C  = YES
+FULL_PATH_NAMES        = NO
+EXTRACT_ALL            = NO
+EXTRACT_STATIC         = NO
+JAVADOC_AUTOBRIEF      = YES
+MARKDOWN_SUPPORT       = YES
+QUIET                  = YES
+WARN_IF_UNDOCUMENTED   = NO
+WARN_IF_DOC_ERROR      = YES
+TYPEDEF_HIDES_STRUCT   = YES

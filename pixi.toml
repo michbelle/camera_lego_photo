@@ -1,0 +1,31 @@
+# Pixi workspace: all host-side dependencies (build + documentation toolchain).
+# Install pixi: https://pixi.sh  then run:  pixi install
+[workspace]
+channels = ["conda-forge"]
+platforms = ["linux-64", "osx-64", "osx-arm64", "win-64"]
+
+[dependencies]
+python = ">=3.11"
+doxygen = ">=1.9"
+graphviz = "*"
+
+[pypi-dependencies]
+platformio = ">=6.1"
+sphinx = ">=7"
+breathe = "*"
+sphinx-rtd-theme = "*"
+
+[tasks]
+# ---- firmware -----------------------------------------------------------
+build = "pio run -e esp32cam"
+upload = "pio run -e esp32cam -t upload"
+monitor = "pio device monitor -b 115200"
+clean = "pio run -e esp32cam -t clean"
+
+# ---- documentation ------------------------------------------------------
+# doxygen extracts the API comments from src/ into XML (docs/_doxygen/xml)
+doxygen = "doxygen docs/Doxyfile"
+# sphinx builds the HTML manual, including the doxygen XML via breathe
+docs = { cmd = "sphinx-build -b html docs docs/_build/html", depends-on = ["doxygen"] }
+docs-serve = "python -m http.server -d docs/_build/html 8080"
+docs-clean = "python -c \"import shutil; shutil.rmtree('docs/_build', ignore_errors=True); shutil.rmtree('docs/_doxygen', ignore_errors=True)\""

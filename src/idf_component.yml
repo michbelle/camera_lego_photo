@@ -1,0 +1,4 @@
+## ESP-IDF component manager manifest.
+## Pulls the official Espressif camera driver for the OV2640 sensor.
+dependencies:
+  espressif/esp32-camera: "^2.0.15"
