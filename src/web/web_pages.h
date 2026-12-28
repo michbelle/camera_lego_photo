@@ -3,8 +3,18 @@
  * @brief HTML pages served by the web interface (plain C strings).
  *
  * Kept in one place so `web_server.c` only deals with HTTP plumbing.
+ * The live view is loaded from the dedicated stream server (STREAM_PORT)
+ * so that streaming never blocks the shoot button on port 80; if that
+ * connection fails, the page falls back to refreshing /capture.
  */
 #pragma once
+
+#include "app_config.h"
+
+/** @brief Stringify helper so the stream port stays in sync with app_config.h. */
+#define HTML_STR_(x) #x
+/** @brief Stringify helper so the stream port stays in sync with app_config.h. */
+#define HTML_STR(x) HTML_STR_(x)
 
 /** @brief Shared stylesheet of the two pages. */
 #define HTML_STYLE \
@@ -22,7 +32,13 @@
     "#status{margin-left:12px;color:#9fe6a0}" \
     "</style>"
 
-/** @brief Live view + shutter page (GET /). */
+/**
+ * @brief Live view + shutter page (GET /).
+ *
+ * The live `<img>` element is fed by the MJPEG stream on STREAM_PORT;
+ * onerror falls back to a /capture refresh loop so the page always shows
+ * something.
+ */
 #define HTML_INDEX \
     "<!DOCTYPE html><html><head><meta charset=\"utf-8\">" \
     "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" \
@@ -31,13 +47,17 @@
     "<nav><a href=\"/\">Live</a><a href=\"/last\">Last image</a></nav></header>" \
     "<main>" \
     "<div class=\"card\"><h2>Live view</h2>" \
-    "<img id=\"live\" src=\"/stream\" alt=\"live view\" onerror=\"this.src='/capture'\">" \
+    "<img id=\"live\" src=\"data:,\" alt=\"live view\">" \
     "</div>" \
     "<div class=\"card\"><h2>Shutter</h2>" \
-    "<button onclick=\"shoot()\">&#128248; Take photo</button>" \
+    "<button type=\"button\" onclick=\"shoot()\">&#128248; Take photo</button>" \
     "<span id=\"status\"></span></div>" \
     "</main>" \
     "<script>" \
+    "var live=document.getElementById('live');" \
+    "live.onerror=function(){this.onerror=null;var i=this;" \
+    "(function f(){i.src='/capture?t='+Date.now();setTimeout(f,700);})();};" \
+    "live.src='http://'+location.hostname+':" HTML_STR(STREAM_PORT) "/stream';" \
     "function shoot(){" \
     "  document.getElementById('status').textContent='capturing...';" \
     "  fetch('/shoot',{method:'POST'})" \
@@ -58,8 +78,8 @@
     "<main>" \
     "<div class=\"card\"><h2>Last saved image</h2>" \
     "<img src=\"/last.jpg\" alt=\"last image\">" \
-    "<p><button onclick=\"location.reload()\">&#8635; Refresh</button> " \
-    "<button onclick=\"shoot()\">&#128248; Take photo</button>" \
+    "<p><button type=\"button\" onclick=\"location.reload()\">&#8635; Refresh</button> " \
+    "<button type=\"button\" onclick=\"shoot()\">&#128248; Take photo</button>" \
     "<span id=\"status\"></span></p></div>" \
     "</main>" \
     "<script>" \

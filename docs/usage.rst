@@ -34,28 +34,35 @@ Web interface
 ======= ========================== ===========================================
 Page    URL                        Content
 ======= ========================== ===========================================
-Live    ``http://<ip>/``           MJPEG live view + *Take photo* button
+Live    ``http://<ip>/``           Live view (MJPEG) + *Take photo* button
 Last    ``http://<ip>/last``       The newest saved photo + shoot/refresh
 ======= ========================== ===========================================
 
+The live picture is streamed from ``http://<ip>:81/stream``. It runs on a
+separate port (and task) on purpose: the esp_http_server is single
+threaded, so a stream served from port 80 would block the shoot button.
+If the stream cannot connect, the page falls back to refreshing
+``/capture`` automatically.
+
 HTTP endpoints (useful for scripts):
 
-============= ======== =====================================================
-Path          Method   Description
-============= ======== =====================================================
-``/``         GET      Live page (HTML)
-``/last``     GET      Last-image page (HTML)
-``/capture``  GET      One fresh JPEG frame
-``/stream``   GET      MJPEG stream (``multipart/x-mixed-replace``)
-``/last.jpg`` GET      Newest photo as JPEG
-``/shoot``    POST     Capture + save + update OLED, JSON answer
-============= ======== =====================================================
+===================== =========== =====================================================
+Path                  Method      Description
+===================== =========== =====================================================
+``/``                 GET         Live page (HTML)
+``/last``             GET         Last-image page (HTML)
+``/capture``          GET         One fresh JPEG frame
+``/last.jpg``         GET         Newest photo as JPEG
+``/shoot``            GET, POST   Capture + save + update OLED, JSON answer
+``:81/stream``        GET         MJPEG live stream (own server)
+===================== =========== =====================================================
 
 Examples:
 
 .. code-block:: bash
 
-   # take a photo from the command line
+   # take a photo from the command line (GET works as well as POST)
+   curl http://192.168.1.42/shoot
    curl -X POST http://192.168.1.42/shoot
 
    # download the last photo

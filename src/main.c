@@ -12,8 +12,9 @@
  *  button ──► app_shoot() ──► camera ──► sdcard   (JPEG saved)
  *                                │
  *  web /shoot ───────────────────┘        └──► display (grayscale preview)
- *  web /capture, /stream ◄── camera
- *  web /last.jpg          ◄── last saved photo
+ *  web /capture       ◄── camera
+ *  stream :81 /stream ◄── camera (own task, never blocks port 80)
+ *  web /last.jpg      ◄── last saved photo
  * @endverbatim
  */
 #include <stdio.h>
@@ -21,7 +22,7 @@
 #include <string.h>
 
 #include "freertos/FreeRTOS.h"
-#include "freertos/semphr.h"
+#include "freertos/task.h"
 
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -48,13 +49,12 @@
 #endif
 #if FEATURE_WEB
 #include "web/web_server.h"
+#include "web/stream_server.h"
 #include "web/wifi_manager.h"
 #endif
 
 static const char *TAG = "app";
 
-/** @brief Serialises camera access (stream, button and /shoot share it). */
-static SemaphoreHandle_t s_cam_lock = NULL;
 #if FEATURE_BUTTON || FEATURE_WEB
 /** @brief RAM copy of the newest photo (serves /last.jpg). */
 static uint8_t *s_last_buf = NULL;
@@ -100,11 +100,9 @@ static const uint8_t *app_capture_still(size_t *len)
 static esp_err_t app_shoot(void)
 {
 #if FEATURE_CAMERA
-    if (s_cam_lock) { xSemaphoreTake(s_cam_lock, portMAX_DELAY); }
-
     esp_err_t err = ESP_OK;
     size_t len = 0;
-    const uint8_t *jpeg = app_capture_still(&len);
+    const uint8_t *jpeg = app_capture_still(&len);   /* also fills the RAM cache */
     if (jpeg == NULL) {
         err = ESP_FAIL;
     }
@@ -112,12 +110,17 @@ static esp_err_t app_shoot(void)
 #if FEATURE_SD
     if (err == ESP_OK && sdcard_is_mounted()) {
         char path[64];
-        err = sdcard_save_jpeg(jpeg, len, path, sizeof(path));
+        /* Prefer the RAM copy so the sensor is free again as soon as
+           possible; the stream server can capture while we write. */
+        const uint8_t *data = s_last_buf ? s_last_buf : jpeg;
+        err = sdcard_save_jpeg(data, len, path, sizeof(path));
         if (err == ESP_OK) {
             ESP_LOGI(TAG, "photo saved: %s", path);
         }
     }
 #endif
+
+    camera_release();          /* sensor free again */
 
 #if FEATURE_DISPLAY
     if (err == ESP_OK && display_is_ready()) {
@@ -129,10 +132,6 @@ static esp_err_t app_shoot(void)
         }
     }
 #endif
-
-    camera_release();
-
-    if (s_cam_lock) { xSemaphoreGive(s_cam_lock); }
 
     ESP_LOGI(TAG, "shoot -> %s", esp_err_to_name(err));
     return err;
@@ -151,7 +150,6 @@ static esp_err_t app_shoot(void)
 static esp_err_t app_web_capture(const uint8_t **buf, size_t *len)
 {
 #if FEATURE_CAMERA
-    if (s_cam_lock) { xSemaphoreTake(s_cam_lock, portMAX_DELAY); }
     *buf = camera_capture_jpeg(len);
     return *buf ? ESP_OK : ESP_FAIL;
 #else
@@ -168,7 +166,6 @@ static void app_web_capture_done(void)
 {
 #if FEATURE_CAMERA
     camera_release();
-    if (s_cam_lock) { xSemaphoreGive(s_cam_lock); }
 #endif
 }
 
@@ -212,8 +209,6 @@ void app_main(void)
 {
     ESP_LOGI(TAG, "camera_lego_photo starting");
 
-    s_cam_lock = xSemaphoreCreateMutex();
-
 #if FEATURE_CAMERA
     ESP_ERROR_CHECK(camera_init());
 #endif
@@ -241,6 +236,7 @@ void app_main(void)
         .get_last_jpeg = app_web_last,
     };
     ESP_ERROR_CHECK(web_server_start(&cbs));
+    ESP_ERROR_CHECK(stream_server_start(&cbs));
 #endif
 
 #if FEATURE_BUTTON
@@ -255,6 +251,8 @@ void app_main(void)
 #if FEATURE_WEB
     ESP_LOGI(TAG, "web interface: http://%s/  (last image: http://%s/last)",
              wifi_manager_ip(), wifi_manager_ip());
+    ESP_LOGI(TAG, "live stream: http://%s:%d/stream",
+             wifi_manager_ip(), STREAM_PORT);
 #endif
 #if FEATURE_BUTTON
     ESP_LOGI(TAG, "press the button on GPIO%d to take a photo", BUTTON_GPIO);

@@ -6,15 +6,17 @@
  * callback table passed to web_server_start(): it never touches the
  * camera, the SD card or the display directly.
  *
- * @par Routes
- * | Method | Path       | Description                          |
- * |--------|------------|--------------------------------------|
- * | GET    | `/`        | Live view + shoot button             |
- * | GET    | `/last`    | Page with the last saved image       |
- * | GET    | `/capture` | Single JPEG frame                    |
- * | GET    | `/stream`  | MJPEG live stream                    |
- * | GET    | `/last.jpg`| Last saved JPEG                      |
- * | POST   | `/shoot`   | Capture + save + show (JSON answer)  |
+ * @par Routes (port 80)
+ * | Method    | Path       | Description                          |
+ * |-----------|------------|--------------------------------------|
+ * | GET       | `/`        | Live view + shoot button             |
+ * | GET       | `/last`    | Page with the last saved image       |
+ * | GET       | `/capture` | Single JPEG frame                    |
+ * | GET       | `/last.jpg`| Last saved JPEG                      |
+ * | GET, POST | `/shoot`   | Capture + save + show (JSON answer)  |
+ *
+ * The MJPEG live stream is served by stream_server.h on STREAM_PORT, so
+ * that streaming never blocks the control routes above.
  */
 #pragma once
 

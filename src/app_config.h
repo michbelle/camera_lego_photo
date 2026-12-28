@@ -38,9 +38,9 @@
 /* ====================================================================== */
 
 /** @brief SSID of the network to join. */
-#define WIFI_STA_SSID       "your-ssid"
+#define WIFI_STA_SSID       "CasaNostra"
 /** @brief Password of the network to join. */
-#define WIFI_STA_PASSWORD   "your-password"
+#define WIFI_STA_PASSWORD   "Perchetuttisannolapassword?"
 
 /**
  * @brief Fallback AP when the station connection fails.
@@ -51,6 +51,14 @@
 
 /** @brief Give up waiting for the router after this many seconds and open the AP. */
 #define WIFI_CONNECT_TIMEOUT_S  20
+
+/**
+ * @brief TCP port of the MJPEG live stream.
+ *
+ * The stream runs on its own task/socket so it never blocks the control
+ * pages (shoot button, last image) which stay on port 80.
+ */
+#define STREAM_PORT         81
 
 /* ====================================================================== */
 /* Camera (AI-Thinker ESP32-CAM module pinout - do not change)            */

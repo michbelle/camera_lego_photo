@@ -15,7 +15,8 @@ Folder                         Module                                        Ena
 ``src/storage/``               SD card: mount, save ``IMG_xxxx.JPG``         ``FEATURE_SD``
 ``src/button/``                Debounced shutter button                      ``FEATURE_BUTTON``
 ``src/display/``               SSD1306 driver + image -> 1-bit converter     ``FEATURE_DISPLAY``
-``src/web/``                   Wi-Fi manager and HTTP server + HTML pages    ``FEATURE_WEB``
+``src/web/``                   Wi-Fi manager, HTTP server (port 80),         ``FEATURE_WEB``
+                               MJPEG stream server (port 81), HTML pages
 ``src/main.c``                 Feature wiring, "take a photo" action         always
 ============================== ============================================= =====================
 
@@ -25,15 +26,18 @@ Data flow
 .. code-block:: text
 
    button press ─┐
-   POST /shoot ──┴─► app_shoot() ─► camera_capture_jpeg()
-                                      │
-                    sdcard_save_jpeg()┤  (JPEG -> /sdcard/IMG_nnnn.JPG)
-                                      │
-                    camera_capture_grayscale() ─► display_show_gray()  (OLED)
+   GET|POST /shoot ┴► app_shoot() ─► camera_capture_jpeg()
+                                       │
+                     sdcard_save_jpeg()┤  (JPEG -> /sdcard/IMG_nnnn.JPG)
+                                       │
+                     camera_capture_grayscale() ─► display_show_gray()  (OLED)
 
-   GET /capture ─► camera_capture_jpeg()  (one frame)
-   GET /stream  ─► camera_capture_jpeg()  (MJPEG loop)
-   GET /last.jpg ─► RAM copy of the newest photo
+   GET /capture ─────► camera_capture_jpeg()  (one frame)
+   :81 /stream  ─────► camera_capture_jpeg()  (MJPEG loop, own task)
+   GET /last.jpg ────► RAM copy of the newest photo
+
+All camera users (stream, button, web shoot) are serialised by a mutex
+inside ``cam.c``; a capture holds the sensor until ``camera_release()``.
 
 Module rules
 ------------
@@ -89,3 +93,10 @@ closed (software debounce, ``BUTTON_DEBOUNCE_MS``).
 **wifi_manager.c** tries the configured network for
 ``WIFI_CONNECT_TIMEOUT_S`` seconds and then opens the fallback access point
 ``ESP32CAM-Photo``, so the web interface always becomes reachable.
+
+**stream_server.c** serves the MJPEG live view from a dedicated task and
+socket (``STREAM_PORT``). The esp_http_server runs all handlers in one
+thread - a streaming handler would starve the shoot button and every other
+route while a client watches the live view. ``/shoot`` is additionally
+registered for GET and POST so it also works when opened directly in a
+browser.

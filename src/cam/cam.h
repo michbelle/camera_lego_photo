@@ -4,6 +4,10 @@
  *
  * Thin, self-contained layer around `esp_camera.h`. Other modules never
  * talk to the sensor directly - they ask this module for a frame.
+ *
+ * All captures are serialised with an internal mutex, so the live stream,
+ * the shutter button and the web interface can share the sensor safely.
+ * Every successful capture must be paired with exactly one camera_release().
  */
 #pragma once
 
@@ -30,10 +34,9 @@ void camera_deinit(void);
 /**
  * @brief Grab one JPEG frame (still size, see CAM_FRAME_SIZE).
  *
- * The returned buffer belongs to the driver: release it with
- * cam_fb_return() as soon as you are done with it. Only one frame may be
- * held at a time (unless FEATURE_WEB streams concurrently - it grabs and
- * returns inside its own loop).
+ * The returned buffer belongs to the driver and the camera stays locked
+ * until camera_release() is called: exactly one frame may be held at a
+ * time, no matter which module captured it.
  *
  * @param[out] len  Size of the JPEG in bytes.
  * @return Pointer to the JPEG data, or NULL on failure.

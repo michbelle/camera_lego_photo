@@ -44,10 +44,14 @@ Web module
 ----------
 
 ``wifi_manager.h`` connects to the network, ``web_server.h`` serves the
-pages and talks to the application through callbacks.
+control pages and talks to the application through callbacks,
+``stream_server.h`` streams the live view on its own port.
 
 .. doxygenfile:: wifi_manager.h
    :project: camera_lego_photo
 
 .. doxygenfile:: web_server.h
+   :project: camera_lego_photo
+
+.. doxygenfile:: stream_server.h
    :project: camera_lego_photo

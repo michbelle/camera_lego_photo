@@ -7,6 +7,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 
@@ -14,10 +17,15 @@
 
 static const char *TAG = "cam";
 
+/** @brief Serialises sensor access between stream, button and web shoot. */
+static SemaphoreHandle_t s_lock = NULL;
 /** @brief Currently held frame buffer (NULL when none is held). */
 static camera_fb_t *s_fb = NULL;
 /** @brief Camera initialised flag. */
 static bool s_ready = false;
+
+/** @brief How long a capture waits for the sensor before giving up (ms). */
+#define CAM_LOCK_TIMEOUT_MS 5000
 
 esp_err_t camera_init(void)
 {
@@ -59,6 +67,7 @@ esp_err_t camera_init(void)
         return err;
     }
 
+    s_lock = xSemaphoreCreateMutex();
     s_ready = true;
     ESP_LOGI(TAG, "camera ready (JPEG q=%d, %d frame buffers in PSRAM)",
              CAM_JPEG_QUALITY, CAM_FB_COUNT);
@@ -70,17 +79,29 @@ void camera_deinit(void)
     if (s_ready) {
         camera_release();
         esp_camera_deinit();
+        if (s_lock) {
+            vSemaphoreDelete(s_lock);
+            s_lock = NULL;
+        }
         s_ready = false;
     }
 }
 
 const uint8_t *camera_capture_jpeg(size_t *len)
 {
-    camera_release();
+    if (!s_ready) {
+        return NULL;
+    }
+    if (s_lock &&
+        xSemaphoreTake(s_lock, pdMS_TO_TICKS(CAM_LOCK_TIMEOUT_MS)) != pdTRUE) {
+        ESP_LOGE(TAG, "camera busy (previous frame not released?)");
+        return NULL;
+    }
 
     s_fb = esp_camera_fb_get();
     if (s_fb == NULL) {
         ESP_LOGE(TAG, "frame capture failed");
+        if (s_lock) { xSemaphoreGive(s_lock); }
         return NULL;
     }
     if (len) {
@@ -91,9 +112,12 @@ const uint8_t *camera_capture_jpeg(size_t *len)
 
 void camera_release(void)
 {
+    /* The frame indicator doubles as "sensor is locked" state: giving the
+       mutex back is only valid while a frame is actually held. */
     if (s_fb) {
         esp_camera_fb_return(s_fb);
         s_fb = NULL;
+        if (s_lock) { xSemaphoreGive(s_lock); }
     }
 }
 
@@ -101,6 +125,11 @@ esp_err_t camera_capture_grayscale(uint8_t **buf, size_t *w, size_t *h)
 {
     if (!s_ready || buf == NULL) {
         return ESP_ERR_INVALID_STATE;
+    }
+    if (s_lock &&
+        xSemaphoreTake(s_lock, pdMS_TO_TICKS(CAM_LOCK_TIMEOUT_MS)) != pdTRUE) {
+        ESP_LOGE(TAG, "camera busy");
+        return ESP_ERR_TIMEOUT;
     }
 
     sensor_t *sensor = esp_camera_sensor_get();
@@ -114,6 +143,7 @@ esp_err_t camera_capture_grayscale(uint8_t **buf, size_t *w, size_t *h)
         ESP_LOGE(TAG, "grayscale capture failed");
         sensor->set_framesize(sensor, CAM_FRAME_SIZE);
         sensor->set_pixformat(sensor, PIXFORMAT_JPEG);
+        if (s_lock) { xSemaphoreGive(s_lock); }
         return ESP_FAIL;
     }
 
@@ -130,6 +160,7 @@ esp_err_t camera_capture_grayscale(uint8_t **buf, size_t *w, size_t *h)
     /* Restore JPEG still mode for the other modules. */
     sensor->set_framesize(sensor, CAM_FRAME_SIZE);
     sensor->set_pixformat(sensor, PIXFORMAT_JPEG);
+    if (s_lock) { xSemaphoreGive(s_lock); }
 
     return out ? ESP_OK : ESP_ERR_NO_MEM;
 }
